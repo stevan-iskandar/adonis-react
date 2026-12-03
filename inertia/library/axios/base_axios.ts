@@ -1,5 +1,6 @@
 import { client } from '#inertia/client'
 import { connect } from '#inertia/library/axios/connect_axios'
+import { toYajraResponse } from '#inertia/library/helpers/data_table'
 import { type registry } from '@generated/registry'
 import type { InferRoutes, RequestArgs, StrKeys } from '@tuyau/core/types'
 import { message } from 'antd'
@@ -51,15 +52,16 @@ export default abstract class BaseAxios {
     return this.request(`${this.resource}.${action}` as RouteName, args as never) as Promise<never>
   }
 
-  baseDataTable(params: object = {}): Reply<`${this['resource']}.index`> {
-    return this.send('index', { query: params })
+  async baseDataTable(params: object = {}) {
+    const response: AxiosResponse<{ data: unknown }> = await this.send('index', { query: params })
+    return toYajraResponse(response)
   }
 
   baseOptions(params: object = {}): Reply<`${this['resource']}.options`> {
     return this.send('options', { query: params })
   }
 
-  baseShow(id: number): Reply<`${this['resource']}.show`> {
+  baseShow(id: string): Reply<`${this['resource']}.show`> {
     return this.send('show', { params: { id } })
   }
 
@@ -78,14 +80,14 @@ export default abstract class BaseAxios {
   }
 
   baseUpdate(
-    id: number,
+    id: string,
     body: Endpoint<`${this['resource']}.update`>['body']
   ): Reply<`${this['resource']}.update`> {
     return this.send('update', { params: { id }, body })
   }
 
   baseUpdateFile(
-    id: number,
+    id: string,
     body: Endpoint<`${this['resource']}.update`>['body']
   ): Reply<`${this['resource']}.update`> {
     const formData = this.baseFormData(body)
@@ -93,7 +95,7 @@ export default abstract class BaseAxios {
     return this.send('update', { params: { id }, body: formData })
   }
 
-  baseDelete(id: number): Reply<`${this['resource']}.delete`> {
+  baseDelete(id: string): Reply<`${this['resource']}.delete`> {
     return this.send('delete', { params: { id } })
   }
 

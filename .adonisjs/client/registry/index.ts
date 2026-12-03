@@ -6,6 +6,18 @@ import type { ApiDefinition } from './tree.d.ts'
 const placeholder: any = {}
 
 const routes = {
+  'api.system.role.index': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/role',
+    tokens: [{"old":"/api/role","type":0,"val":"api","end":""},{"old":"/api/role","type":0,"val":"role","end":""}],
+    types: placeholder as Registry['api.system.role.index']['types'],
+  },
+  'api.system.role.options': {
+    methods: ["GET","HEAD"],
+    pattern: '/api/role/options',
+    tokens: [{"old":"/api/role/options","type":0,"val":"api","end":""},{"old":"/api/role/options","type":0,"val":"role","end":""},{"old":"/api/role/options","type":0,"val":"options","end":""}],
+    types: placeholder as Registry['api.system.role.options']['types'],
+  },
   'api.system.user.index': {
     methods: ["GET","HEAD"],
     pattern: '/api/user',
@@ -77,6 +89,12 @@ const routes = {
     pattern: '/user',
     tokens: [{"old":"/user","type":0,"val":"user","end":""}],
     types: placeholder as Registry['web.system.user.index']['types'],
+  },
+  'web.system.user.create': {
+    methods: ["GET","HEAD"],
+    pattern: '/user/create',
+    tokens: [{"old":"/user/create","type":0,"val":"user","end":""},{"old":"/user/create","type":0,"val":"create","end":""}],
+    types: placeholder as Registry['web.system.user.create']['types'],
   },
   'web.system.user.edit': {
     methods: ["GET","HEAD"],

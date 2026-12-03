@@ -81,4 +81,15 @@ export const http = defineConfig({
      */
     sameSite: 'lax',
   },
+  /**
+   * DataTables sends `columns[0]` … `columns[n]`. Past qs's default limit of
+   * 20 indices the array becomes an object keyed by index, and `comma: false`
+   * keeps a search term containing a comma a string instead of an array.
+   */
+  qs: {
+    parse: {
+      arrayLimit: 100,
+      comma: false,
+    },
+  },
 })

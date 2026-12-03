@@ -4,6 +4,10 @@ import type { routes } from './index.ts'
 export interface ApiDefinition {
   api: {
     system: {
+      role: {
+        index: typeof routes['api.system.role.index']
+        options: typeof routes['api.system.role.options']
+      }
       user: {
         index: typeof routes['api.system.user.index']
         options: typeof routes['api.system.user.options']
@@ -28,6 +32,7 @@ export interface ApiDefinition {
     system: {
       user: {
         index: typeof routes['web.system.user.index']
+        create: typeof routes['web.system.user.create']
         edit: typeof routes['web.system.user.edit']
       }
     }

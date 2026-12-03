@@ -83,6 +83,7 @@
     "axios": "^1.20.0",
     "better-sqlite3": "^13.0.3",
     "edge.js": "^6.5.1",
+    "hashids": "^2.3.0",
     "js-file-download": "^0.4.12",
     "lucide-react": "^1.58.0",
     "luxon": "^3.7.2",
@@ -91,6 +92,7 @@
     "react-dom": "^19.2.8",
     "reflect-metadata": "^0.2.2",
     "sonner": "^2.0.8",
+    "sti-antd-package": "^0.1.11",
     "tailwindcss": "^4.3.3"
   },
   "hotHook": {

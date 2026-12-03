@@ -3,6 +3,7 @@ import UserFetchRepository from '#domain/system/user/user_fetch_repository'
 import UserModifyRepository from '#domain/system/user/user_modify_repository'
 import { FetchOptions } from '#library/repositories/base_fetch_repository'
 import BaseService from '#library/services/base_service'
+import { DataTableParams } from '#validators/data_table_validator'
 import { inject } from '@adonisjs/core'
 import { TransactionClientContract } from '@adonisjs/lucid/types/database'
 
@@ -40,9 +41,9 @@ export default class UserService extends BaseService<typeof User> {
     super()
   }
 
-  // async find(query: DataTableUserDto | SearchUserDto) {
-  //   return this.userFetchRepository.find(query)
-  // }
+  async dataTable(params: DataTableParams) {
+    return this.userFetchRepository.dataTable(params)
+  }
 
   async options(term?: string) {
     return this.userFetchRepository.options(term)

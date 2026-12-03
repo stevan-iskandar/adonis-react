@@ -35,6 +35,8 @@ export default await Env.create(new URL('../', import.meta.url), {
   DB_PASSWORD: Env.schema.string.optional(),
   DB_DATABASE: Env.schema.string.optional(),
 
+  HASHIDS_SALT: Env.schema.string(),
+
   // Credentials
   ADMIN_EMAIL: Env.schema.string.optional({ format: 'email' }),
   ADMIN_PASS: Env.schema.string.optional(),

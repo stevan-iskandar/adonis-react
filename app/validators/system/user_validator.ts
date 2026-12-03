@@ -59,5 +59,5 @@ export const updateUserValidator = vine.withMetaData<{ userId: number }>().creat
 })
 
 export const updateUserPasswordValidator = vine.create({
-  password: password().confirmed({ as: 'passwordConfirmation' }),
+  password: password(),
 })

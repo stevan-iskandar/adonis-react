@@ -18,11 +18,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Role-based access on every `/api` route.** `ADMIN` holds every
   permission and `STAFF` the asset ones. The codes are read once at login,
   so a change to a user's roles takes effect at their next login.
-- **The panel's shell:** login page, main layout with a side menu that
-  shows only what the user may open, and toasts for flash messages.
 - **CI on GitHub Actions** for every push to `main`.
 - **The panel's shell:** a sign-in page with an optional "Remember me", and
   a main layout with a collapsible side menu that shows only what the user
   may open, keeps the current page's entry selected, and asks before
   signing out. Flash messages appear as toasts.
+- **User list with server-side search, sort and paging**, in the
+  DataTables protocol the panel's tables send, as Yajra does in the
+  Laravel projects.
+- **Create and edit users from the panel.** The edit page shows a user
+  read-only until Edit, has a Change Password tab for those allowed to
+  edit, and shows validation messages under their fields.
+- **Role list and role options over `/api/role`**, which fill the Roles
+  field of the user form.
+- **Encrypted ids in URLs** (`/user/BVoGrfZQak`), as in task-list. JSON
+  keeps plain ids.
+- **The user pages check permissions**, as `/api` routes already did, so
+  they cannot be opened by URL without the right permission.
 

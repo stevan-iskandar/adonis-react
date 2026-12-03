@@ -1,4 +1,5 @@
 import { permission } from '#domain/system/permission/permission_constant'
+import { hashidMatcher } from '#library/helpers/hashids'
 import { actions } from '#library/helpers/route'
 import { middleware } from '#start/kernel'
 import router from '@adonisjs/core/services/router'
@@ -20,6 +21,7 @@ export function userRoutes() {
 
       router
         .get(':id', actions.system.User.show)
+        .where('id', hashidMatcher)
         .use(middleware.access({ permission: permission.userView }))
         .as('show')
 
@@ -30,16 +32,19 @@ export function userRoutes() {
 
       router
         .put(':id', actions.system.User.update)
+        .where('id', hashidMatcher)
         .use(middleware.access({ permission: permission.userEdit }))
         .as('update')
 
       router
         .put(':id/change-password', actions.system.User.changePassword)
+        .where('id', hashidMatcher)
         .use(middleware.access({ permission: permission.userEdit }))
         .as('changePassword')
 
       router
         .delete(':id', actions.system.User.delete)
+        .where('id', hashidMatcher)
         .use(middleware.access({ permission: permission.userDelete }))
         .as('delete')
     })

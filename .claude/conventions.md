@@ -28,7 +28,7 @@ The rules this codebase follows. The reasoning, Adonis internals and worked exam
 - Master tables (`users`, `roles`, `assets`) carry `created_by_id` / `updated_by_id`, filled from the acting user's id passed controller → service.
 - Soft deletes: `compose(Schema, SoftDeletes, …)` from `@codenameryuu/adonis-lucid-soft-deletes`. A unique `code`/`email` covers deleted rows too: storing a value held by a soft-deleted row restores that row with the new values.
 - `code` fields are uppercase, normalised twice: `.trim().toUpperCase()` in the validator (before `.unique()`), and the `withUpperCase([...])` entity mixin.
-- Ids are plain integers in URLs and payloads. No Hashids, no UUIDs.
+- Ids are integers. In a URL an id travels encrypted: transformers add `encryptionId: encryptID(id)` (`#library/helpers/hashids`, salt `HASHIDS_SALT`), and the route decodes it. JSON keeps the plain `id`, and ids inside payloads (`roleIds`) stay plain integers. No UUIDs.
 - Dates are stored as UTC (`TZ=UTC`, `timestamptz`).
 
 ## Layers
@@ -69,8 +69,9 @@ The rules this codebase follows. The reasoning, Adonis internals and worked exam
 - Each route file exports a named function (`export function userRoutes()`), called by its folder's `index.ts`.
 - Handlers come from `actions` (`actions.system.User.store`), never `[Controller, 'method']`.
 - Names: `{web|api}.{group}.{module}.{action}`. The outer group gives `web`/`api`, the parent's `.as('{group}')` the group, the file's `.prefix(module).as(module)` the module, each route's `.as()` the action. Auth routes are `web.auth.login`, `web.auth.login.submit`, `web.auth.logout.submit`.
-- URLs carry the module only: `/user`, `/api/user/:id`. `:id` is constrained with `router.matchers.number()`.
+- URLs carry the module only: `/user`, `/api/user/:id`. `:id` is an `encryptionId`, matched with `.where('id', hashidMatcher)`, whose `cast` decodes it, so the controller receives a number. An invalid hash is a 404. A route's own `.where()` wins over its group's.
 - Every `/api` route carries `.use(middleware.access({ permission: permission.xView }))`. A route without one is a bug.
+- Page routes carry `access` too: `index` and `edit` the module's view code, `create` its create code.
 - `/api` groups use `middleware.apiAuth({ external })`: `system` is `external: false` (panel only), `master` is `external: true`. Never `middleware.auth({ guards: ['web', 'api'] })` on `/api`.
 - No `router.resource()`.
 
@@ -94,7 +95,10 @@ The rules this codebase follows. The reasoning, Adonis internals and worked exam
 - A page gets its initial data as Inertia props, typed `Data.{Group}.{Module}`. No frontend model classes.
 - Tables and every create, update and delete go to `/api` through the module's axios class and an antd `Form`. Only login and logout use Inertia's `<Form>`.
 - One axios class per module, `inertia/library/axios/{group}/{module}_axios.ts`, extending `BaseAxios` with `readonly resource = 'api.{group}.{module}'`. A call beyond CRUD uses `this.request(routeName, args)`. Never a hand-written URL.
-- Errors: the interceptor handles 401, 403, 413 and 5xx; the caller handles 422 (mapped onto the form) and other 4xx.
+- Errors: the interceptor handles 401, 403, 413 and 5xx; the caller handles 422 and other 4xx with `handleFormError(error, form, message)` (`#inertia/library/helpers/form_error`), which puts each 422 message on its antd field and toasts the rest.
+- A create or update body is written field by field, not spread from the form values, so it is checked against the validator and a form-only field never reaches the server. An emptied optional text field is sent as `null`.
+- A password confirmation is checked in the form only; the API takes `password` alone.
+- An edit page shows its props in the form and, after a save, refreshes them with `router.reload({ only: ['x'] })`. After a create, the page moves to the edit page with `router.visit(…, { replace: true })`.
 - `MainLayout` is the default layout (`createInertiaApp({ layout })`). A page names its title with `Page.layout = { title }`, or gets its menu entry's label. Another layout is a render function: `Page.layout = (page) => <AuthLayout …>{page}</AuthLayout>`.
 - A form submitted through Inertia's `<Form>` sets `disableWhileProcessing` and shows `processing` on its button, so it cannot be sent twice.
 - The side menu is defined once, in `side_menu_constant.tsx`, with `permission` and `path` (`urlFor(...)`) per item.
@@ -128,6 +132,11 @@ New dependencies, new top-level folders, schema changes, and new domain groups.
 ## Confirmed decisions
 
 Newest first. "Divergence" marks a deliberate difference from the Laravel sibling projects.
+
+- **2026-12-03** — Ids in URLs are encrypted with Hashids, as in task-list, through an `encryptionId` transformer field and the `hashidMatcher` route matcher. Scope: URLs only; JSON keeps `id`, payload ids stay plain. Not carried over: task-list's binding of the hash to the logged-in user. **Reverses** the 2026-09-30 "plain integer ids" decision for URLs (owner's implementation).
+- **2026-12-03** — Page routes carry `access` like `/api` routes (owner's implementation).
+- **2026-12-03** — Forms: 422 and other caller-handled 4xx through `handleFormError`; bodies written field by field; password confirmation checked in the form only, so `updateUserPasswordValidator` drops `.confirmed()`; an edit page refreshes its props with `router.reload({ only })`. Divergence from task-list's per-field `inputErrors` state and its `fetchUser()` in `useEffect`.
+- **2026-12-03** — Lists through `GET /api/{module}` in the DataTables protocol: `dataTableValidator`, `BaseFetchRepository.dataTable()` / `scoped()` / `dataTableRelations`. Select-box `search()` runs on `scoped()`, without the module's preloads.
 
 - **2026-10-20** — The panel's layout is app-updater's, ported. Pages pass it props through `Page.layout = { title }` instead of wrapping themselves in `<AppLayout title>`, because the layout here is applied by default. Divergence from app-updater in form only.
 - **2026-10-16** — CHANGELOG collects entries under `Unreleased` and is cut into a version only when the owner says so. Divergence from app-updater, which versions every change.

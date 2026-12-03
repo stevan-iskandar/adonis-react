@@ -13,9 +13,9 @@ A learning sandbox: the owner, a Laravel developer, is learning AdonisJS 7 as a 
 
 ## Stack
 
-Read exact versions from [package.json](package.json). Currently Node 24+, AdonisJS 7 (Lucid 22, auth 10, VineJS 4, shield, session), Inertia 3 with React 19, Tuyau (typed routes), TypeScript 6, Vite 8, antd 6, Tailwind 4, `lucide-react`, axios, PostgreSQL, Japa.
+Read exact versions from [package.json](package.json). Currently Node 24+, AdonisJS 7 (Lucid 22, auth 10, VineJS 4, shield, session), Inertia 3 with React 19, Tuyau (typed routes), TypeScript 6, Vite 8, antd 6, `sti-antd-package` (tables and form fields), Tailwind 4, `lucide-react`, axios, `hashids` (ids in URLs), PostgreSQL, Japa.
 
-Decided but not installed: `@adonisjs/limiter` (login rate limit), `sti-antd-package` (tables), `dayjs` as a direct dependency.
+Decided but not installed: `@adonisjs/limiter` (login rate limit), `dayjs` as a direct dependency.
 
 Sibling projects the patterns come from — read the equivalent file there before inventing something:
 

@@ -1,3 +1,5 @@
+import { dataTable } from '#library/helpers/data_table'
+import { type DataTableParams } from '#validators/data_table_validator'
 import { Exception } from '@adonisjs/core/exceptions'
 import string from '@adonisjs/core/helpers/string'
 import { type TransactionClientContract } from '@adonisjs/lucid/types/database'
@@ -29,6 +31,21 @@ export default abstract class BaseFetchRepository<Model extends SchemaModel> {
   protected abstract model: Model
 
   /**
+   * Relation columns a table of this module may search, as `relation.column`.
+   * Override per module; the model's own columns are allowed already.
+   */
+  protected dataTableRelations: readonly string[] = []
+
+  /**
+   * The module's rows with the caller's options applied, before any preload.
+   */
+  protected scoped(options?: FetchOptions<Model>) {
+    const query = this.model.query({ client: options?.trx })
+    if (options?.withTrashed) query.withTrashed()
+    return query
+  }
+
+  /**
    * Relations preloaded by every query from `query()`. Override per module.
    */
   protected withRelations(query: ModelQueryBuilderContract<Model>) {
@@ -36,16 +53,26 @@ export default abstract class BaseFetchRepository<Model extends SchemaModel> {
   }
 
   protected query(options?: FetchOptions<Model>) {
-    const query = this.model.query({ client: options?.trx })
-    if (options?.withTrashed) query.withTrashed()
-    return this.withRelations(query)
+    return this.withRelations(this.scoped(options))
+  }
+
+  /**
+   * One page of a DataTables list. Counts run on `scoped()`, so they skip the
+   * preloads; the page itself gets them.
+   */
+  dataTable(params: DataTableParams, options?: FetchOptions<Model>) {
+    return dataTable(params, {
+      query: () => this.scoped(options),
+      relations: this.dataTableRelations,
+      prepare: (query) => this.withRelations(query),
+    })
   }
 
   /**
    * Options for a select box: `term` matched with ILIKE across `columns`.
    */
   protected search(columns: Model['$columns'][number][], term?: string, limit = 20) {
-    const query = this.query().orderBy('id', 'desc').limit(limit)
+    const query = this.scoped().orderBy('id', 'desc').limit(limit)
     if (term)
       query.where((sub) => columns.forEach((column) => sub.orWhereILike(column, `%${term}%`)))
     return query

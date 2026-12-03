@@ -8,6 +8,7 @@ export const controllers = {
     Session: () => import('#controllers/auth/session_controller'),
   },
   system: {
+    Role: () => import('#controllers/system/role_controller'),
     User: () => import('#controllers/system/user_controller'),
   },
 }

@@ -20,6 +20,7 @@ This project is where the owner learns AdonisJS as a replacement for Laravel. **
 | Service container, `app()`                           | IoC container; `@inject()` on a class gives constructor injection                                                                                                                         |
 | `access:` middleware / Gate                          | the project's `access` middleware with the permission codes written at login (§7)                                                                                                         |
 | `HandleInertiaRequests::share()`                     | `share()` in [app/middleware/inertia_middleware.ts](../app/middleware/inertia_middleware.ts)                                                                                              |
+| `$appends = ['encryption_id']` + `Hashids::Decode($id)` in each controller | an `encryptionId` field in the transformer, and `.where('id', hashidMatcher)` on the route: its `cast` decodes once, like `Route::bind()` (§5) |
 | Wayfinder                                            | Tuyau: route names checked at compile time in React (`<Form route="web.auth.login.submit">`, `urlFor('web.home')`, `client.getRoute(...)`)                                                |
 | `DatabaseSeeder` calling seeders                     | `database/seeders/main/database_seeder.ts` awaiting plain functions from `database/seeders/{group}/`                                                                                      |
 | Pest                                                 | Japa — suites declared in `adonisrc.ts`, files under `tests/{unit,functional,browser}/`                                                                                                   |
@@ -129,9 +130,16 @@ export function userRoutes() {
     })
     .prefix(module)
     .as(module)
-    .where('id', router.matchers.number())
+    .where('id', hashidMatcher)
 }
 ```
+
+**`:id` as a Hashid.** A route matcher is `{ match, cast }`: `match` decides whether the URL segment fits, `cast` turns it into what `params.id` holds. `router.matchers.number()` is just `{ match: /^[0-9]+$/, cast: Number }`. `hashidMatcher` in `app/library/helpers/hashids.ts` keeps the shape and decodes in `cast`, so the controller, service and repository still work with a number. Laravel's nearest is `Route::bind('id', fn ($v) => Hashids::Decode($v))`, instead of task-list's `Hashids::Decode($id)` in every controller method.
+
+- `decodeID` throws a 404 `Exception` for anything that is not a hash it made: characters outside the alphabet (Hashids itself would throw a plain `Error`, a 500), the wrong number of values, or a string that does not encode back to itself.
+- The cast runs while the route is matched, **before** any middleware, so a bad hash is a 404 even for a guest.
+- A route's own `.where()` beats its group's: `Route.where()` keeps a matcher that is already set. A group's `.where()` is therefore only a default.
+- On the way out, transformers add `encryptionId: encryptID(this.resource.id)`; React puts `user.encryptionId` in `routeParams`.
 
 `router.resource()` exists (Laravel's `Route::resource`) but hides the individual routes, which is where the per-route `access` middleware goes.
 
@@ -294,6 +302,22 @@ export default class UserController {
 
 **Why `serialize`.** A transformer returns an `Item`, a description of the output, not the JSON itself. `serialize()` resolves it (relations, `whenLoaded`, depth) and wraps it as `{ data: … }`; spreading that next to `message` gives the envelope. Returning the `Item` unserialized would send `{}`. `inertia.render()` resolves transformers in **top-level** props itself, so `edit` passes the `Item` as is. An `Item` nested inside a plain object is not resolved anywhere, which is why `share()` uses `serialize.withoutWrapping(...)` for `auth.user`.
 
+**Lists (DataTables).** `GET /api/{module}` speaks the DataTables protocol that sti-antd-package's `yajra` table sends, the job Yajra does in task-list:
+
+```
+controller   request.validateUsing(dataTableValidator)       start, length, search, columns[], order[]
+service      userService.dataTable(params)
+repository   BaseFetchRepository.dataTable(params, options)   scoped() for counts, withRelations() for the page
+helper       dataTable() in app/library/helpers/data_table.ts
+→ { message, data: { draw, recordsTotal, recordsFiltered, data: [...] } }
+```
+
+- A column name from the request is used only if it is one of the model's own attributes that it serializes (so never `password`), or a `relation.column` the repository lists in `dataTableRelations`. Anything else is a 422; the request never names SQL.
+- Search is `CAST(column AS TEXT) ILIKE '%term%'`, Yajra's Postgres behaviour, so numbers and dates match too; `%` and `_` in the term are literal. Relation columns are searched with `whereHas`, never ordered.
+- Counts run on `scoped()` (soft deletes applied, no preloads) and only the page gets `withRelations()`. Model hooks do not run inside a `whereHas` subquery, so the helper excludes soft-deleted related rows itself.
+- Order falls back to the primary key, newest first, and the primary key is always the last tie-breaker so rows do not move between pages.
+- `qs` must parse with `arrayLimit: 100` (more than 20 `columns[]` stay an array) and `comma: false` (a search containing a comma stays a string), in `config/app.ts`.
+
 **Nested transformers resolve one level only.** `RoleTransformer.transform(...)` inside `UserTransformer` gives roles without their permissions unless it says `.depth(2)`; the deeper keys are dropped silently.
 
 How it differs from Laravel:
@@ -406,7 +430,7 @@ const { can } = useAccess()
 
 - **TypeScript.** Both typecheck programs (the backend's and `inertia/tsconfig.json`) resolve `#domain/*` from a React file. `permission.userVeiw` is a type error, and ctrl+click lands on the constant.
 - **Vite** resolves `#…` imports from `package.json` `imports` to the `.ts` source, so the browser bundle gets the real object.
-- **ESLint** refuses a value import from backend code in `inertia/` (`@adonisjs/no-backend-import-in-frontend`). Constant files are let through once in [eslint.config.js](../eslint.config.js) (**not built yet**):
+- **ESLint** refuses a value import from backend code in `inertia/` (`@adonisjs/no-backend-import-in-frontend`). Constant files are let through once in [eslint.config.js](../eslint.config.js):
 
   ```js
   export default configApp(...react, {
@@ -526,14 +550,14 @@ The page path and its props are both checked: a misspelled page in `inertia.rend
 
 A page gets its initial data as Inertia props. List tables (`sti-antd-package`) and every create, update and delete go to `/api` through axios and an antd `Form`. Only login and logout use Inertia's `<Form>`, because they change the session and redirect.
 
-Each module has one axios class. The base class carries the CRUD calls, typed from the module's routes (**not built yet**: proposed 2026-10-16, verified in a copy of the project):
+Each module has one axios class. The base class carries the CRUD calls, typed from the module's routes:
 
 ```ts
 // inertia/library/axios/system/user_axios.ts
 export default class UserAxios extends BaseAxios {
   readonly resource = 'api.system.user'
 
-  changePassword(id: number, password: string) {
+  changePassword(id: string, password: string) {
     return this.request('api.system.user.changePassword', { params: { id }, body: { password } })
   }
 }
@@ -545,9 +569,24 @@ const { data } = await userAxios.baseStore({ firstName, email, password }) // bo
 data.data.email // typed from UserController.store
 ```
 
-- `resource` is the route-name prefix; `readonly` keeps its literal type, which is what lets `baseStore`, `baseUpdate`, `baseShow` and `baseDelete` look up `api.system.user.store` and friends. A prefix with no such module, or a body field the validator does not know, is a type error.
+- `resource` is the route-name prefix; `readonly` keeps its literal type, which is what lets `baseStore`, `baseUpdate`, `baseShow` and `baseDelete` look up `api.system.user.store` and friends. A prefix with no such module, or a body field the validator does not know, is a type error. A prefix counts as a module only once its `.index` route exists.
+- Ids passed to `baseShow` / `baseUpdate` / `baseDelete` are `encryptionId` strings.
 - A method beyond CRUD calls `this.request(routeName, { params, body, query })`, which gets the URL and method from `client.getRoute()`.
 - No `baseURL`: the panel and `/api` share the origin, so the URL from Tuyau is already right.
+
+**Generated routes, by job.** Every form below is checked against the route registry, so a misspelled name or a missing parameter is a type error:
+
+| Job | Use | Example |
+| --- | --- | --- |
+| A link the user clicks | `<Link>` from `@adonisjs/inertia/react` | `<Link route="web.system.user.edit" routeParams={{ id: user.encryptionId }}>` |
+| Navigating from code (a button's `onClick`) | `useRouter()` from `@adonisjs/inertia/react` | `router.visit({ route: 'web.system.user.create' })`, `router.visit({ route, routeParams }, { replace: true })`; also `.post/.put/.delete({ route, routeParams }, data)` |
+| A URL as a string (menu `path`, `href` of a plain `<a>`) | `urlFor` from `#inertia/client` | `urlFor('web.system.user.edit', { id: user.encryptionId })` |
+| A form that changes the session | `<Form>` from `@adonisjs/inertia/react` | `<Form route="web.auth.login.submit">` |
+| A JSON call to `/api` | the module's axios class, which uses `client.getRoute()` | `userAxios.baseDelete(user.encryptionId)` |
+
+`<Link>` and `useRouter()` make Inertia visits: the page swaps without a reload. A string URL in a plain `<a href>` or antd `Button href` reloads the whole page.
+
+**Tables.** sti-antd-package's `yajra` table reads `response.data.data.original`, Laravel's shape. `baseDataTable` passes the backend's plain envelope through `toYajraResponse` (`inertia/library/helpers/data_table.ts`), which moves `data` under `original`.
 
 **Who handles which error:**
 
@@ -555,12 +594,45 @@ data.data.email // typed from UserController.store
 | --------------- | ---------------------------------------------------------------------------------- |
 | 401             | the interceptor in `connect_axios.ts`: a modal, then the login page                |
 | 403, 413, 5xx   | the interceptor: a modal with `message`                                            |
-| 422             | the caller: one helper maps `errors: { field: [msg] }` onto the antd form's fields |
-| other 4xx (409) | the caller: shows `message`                                                        |
+| 422             | the caller: `handleFormError` puts `errors: { field: [msg] }` on the antd fields    |
+| other 4xx (409) | the caller: `handleFormError` shows `message` as a toast                           |
+
+### Create and edit forms
+
+The user pages are the pattern; task-list's `add.tsx` and `edit/` are the originals.
+
+| task-list | Here | Why |
+| --- | --- | --- |
+| `edit` fetches with `baseShow(id)` in `useEffect` | `edit` reads the `user` prop from `UserController.edit`; after a save, `router.reload({ only: ['user'] })` | Initial data comes as props. `reload({ only })` re-runs the controller and sends back only that prop, the counterpart of `fetchUser()` |
+| `inputErrors` state, `removeError`, `validateStatus`/`help` on every field | `handleFormError(error, form, message)` → `form.setFields()` | No per-field wiring. antd re-validates a field when it changes, which clears the server's message |
+| `password_confirmation` checked by Laravel's `confirmed` | checked by a form rule only | VineJS's `confirmed()` adds no field to the inferred body, so Tuyau refuses to send it; a validator field would reach `User.create()`, which rejects unknown keys |
+| `setEditing(false)` in `finally` | only on success | after a 422 the form stays editable with its messages |
+| tab components in `pages/…/edit/components/` | `components/system/user/` | every `.tsx` under `pages/` is indexed as a page: `inertia.render()` would accept the tab's name, and the controller's page name must match `pages/{group}/{module}/edit.tsx` exactly |
+
+```ts
+userAxios
+  .baseUpdate(user.encryptionId, {
+    firstName: inputs.firstName,
+    lastName: inputs.lastName || null, // emptied → cleared
+    email: inputs.email,
+    roleIds: inputs.roleIds ?? [], // none selected → sync([])
+  })
+  .then((response) => {
+    message.success(response.data.message)
+    setEditing(false)
+    router.reload({ only: ['user'] })
+  })
+  .catch((error) => handleFormError(error, form, message))
+  .finally(() => setLoading(false))
+```
+
+- The body is written field by field, so it is checked against `updateUserValidator` and a form-only field (`passwordConfirmation`) is never sent.
+- sti-antd-package's `rules` prop **replaces** the rule it builds from `required` / `ruleType` / `ruleMin`, so a field with custom `rules` repeats `{ required: true }`.
+- `selectAsync({ format: formatCodeName, request, initData })` reads `response.data.data`, which is the `{ message, data }` envelope, so `/options` endpoints need no adapter. `formatCodeName` takes `id` as the value and shows `code` + `name`.
 
 ### Menu and permission checks
 
-**Not built yet** (proposed 2026-10-16, verified in a copy of the project: typecheck and lint pass).
+Built 2026-10-16.
 
 `side_menu_constant.tsx` is the one source of truth for the side menu, as in task-list. Each item carries its `permission` and its `path` from `urlFor()`:
 
@@ -586,7 +658,7 @@ export const sideMenus: SideMenu[] = [
 
 ### antd, Lucide and Tailwind together
 
-**Not built yet** (decided 2026-10-16; the boundaries are a recommendation).
+Built 2026-10-16.
 
 | Library                 | Its job                                                                                                              | Not its job                                                                       |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |

@@ -1,6 +1,7 @@
 import UserService from '#domain/system/user/user_service'
 import { responseMessage } from '#library/helpers/response_message'
 import UserTransformer from '#transformers/system/user_transformer'
+import { dataTableValidator } from '#validators/data_table_validator'
 import {
   createUserValidator,
   updateUserPasswordValidator,
@@ -16,11 +17,15 @@ export default class UserController {
   constructor(private readonly userService: UserService) {}
 
   async index({ request, serialize }: HttpContext) {
-    const users = await this.userService.options(request.input('search'))
+    const params = await request.validateUsing(dataTableValidator)
+    const { data, ...table } = await this.userService.dataTable(params)
 
     return {
       message: responseMessage(this.module).successFetch,
-      ...(await serialize(UserTransformer.transform(users))),
+      data: {
+        ...table,
+        data: await serialize.withoutWrapping(UserTransformer.transform(data)),
+      },
     }
   }
 
